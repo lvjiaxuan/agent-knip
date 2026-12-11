@@ -1,4 +1,4 @@
-export const VERSION = '0.2.0'
+export const VERSION = '0.2.5'
 
 /** Report schema can evolve without invalidating existing quarantine manifests. */
 export const SCHEMA_VERSION = 4
