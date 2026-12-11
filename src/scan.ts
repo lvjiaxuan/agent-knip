@@ -1,3 +1,4 @@
+import type { PathMetadata } from './fs'
 import type { AgentReport, AgentSpec, Ctx, EvidenceCheck, Location, PathReport, ProbeFn, ScanOptions } from './types'
 import { lstat, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
@@ -6,7 +7,7 @@ import { METADATA_BUDGET_MS, WEIGHT } from './constants'
 import { findBinary } from './detect/binary'
 import { findPackageRecord } from './detect/packages'
 import { probeBinary } from './detect/probe'
-import { errorCode, inspectPath, inspectTree } from './fs'
+import { errorCode, hasOnlyNonEvidenceEntries, inspectPath, inspectTree } from './fs'
 import { hasLinkedAncestor, resolveLocation, validRelativePath } from './locations'
 import { pruneBlockReason } from './policy'
 
@@ -120,6 +121,8 @@ async function inspectData(ctx: Ctx, location: Location, resolved: { path: strin
   })
   if (!metadata.exists)
     return undefined
+  if (!await remainsEvidence(location, resolved.path, metadata, linked, checks))
+    return undefined
   const blockedReason = metadata.error
     ? 'unreadable'
     : await dataBlock(location, resolved.path, linked)
@@ -144,6 +147,27 @@ async function inspectData(ctx: Ctx, location: Location, resolved: { path: strin
       ? { blockedReason }
       : {}),
   }
+}
+
+/**
+ * A same-named file is another tool's (some shells keep ~/.dsh), and a
+ * folder holding only a skill installer's `skills` or run leftovers says
+ * nothing about this agent. Neither is cleanup evidence.
+ */
+async function remainsEvidence(location: Location, path: string, metadata: PathMetadata, linked: boolean, checks: EvidenceCheck[]): Promise<boolean> {
+  // An unreadable path keeps its previous report so the failure surfaces.
+  if (metadata.symlink || linked || metadata.error) {
+    return true
+  }
+  if ((location.type === 'dir') !== metadata.isDirectory) {
+    checks.push({ source: 'location', status: 'not-found', detail: `数据路径 ${path}: 同名${metadata.isDirectory ? '目录' : '文件'}不属于该 agent` })
+    return false
+  }
+  if (location.type !== 'dir' || !await hasOnlyNonEvidenceEntries(path)) {
+    return true
+  }
+  checks.push({ source: 'location', status: 'not-found', detail: `数据路径 ${path}: 仅含 skills、.DS_Store 或运行残留目录` })
+  return false
 }
 
 async function dataBlock(location: Location, path: string, linked: boolean): Promise<string | undefined> {

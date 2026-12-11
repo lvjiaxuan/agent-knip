@@ -128,4 +128,65 @@ describe('findBinary', () => {
       await cleanup()
     }
   })
+
+  it('finds a posix binary in ~/.local/bin when PATH predates the install', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'linux' })
+    try {
+      const binDir = join(home, '.local', 'bin')
+      await mkdir(binDir, { recursive: true })
+      await writeFile(join(binDir, 'hermes'), '')
+
+      const hit = findBinary({
+        ...ctx,
+        env: { PATH: '/usr/bin' },
+      }, ['hermes'])
+
+      expect(hit?.path).toBe(join(binDir, 'hermes'))
+    }
+    finally {
+      await cleanup()
+    }
+  })
+
+  it('finds a Windows npm-global shim without it being on PATH', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'win32' })
+    try {
+      const binDir = join(home, 'AppData', 'Roaming', 'npm')
+      await mkdir(binDir, { recursive: true })
+      await writeFile(join(binDir, 'cli.CMD'), '')
+
+      const hit = findBinary({
+        ...ctx,
+        env: { ...ctx.env, PATH: '', PATHEXT: '.EXE;.CMD' },
+      }, ['cli'])
+
+      expect(hit?.path).toBe(join(binDir, 'cli.CMD'))
+      expect(hit?.probeable).toBe(false)
+    }
+    finally {
+      await cleanup()
+    }
+  })
+
+  it('keeps PATH hits ahead of the well-known install folders', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'win32' })
+    try {
+      const early = join(home, 'early')
+      const npm = join(home, 'AppData', 'Roaming', 'npm')
+      await mkdir(early, { recursive: true })
+      await mkdir(npm, { recursive: true })
+      await writeFile(join(early, 'gemini.EXE'), '')
+      await writeFile(join(npm, 'gemini.EXE'), '')
+
+      const hit = findBinary({
+        ...ctx,
+        env: { PATH: early, PATHEXT: '.EXE' },
+      }, ['gemini'])
+
+      expect(hit?.path).toBe(join(early, 'gemini.EXE'))
+    }
+    finally {
+      await cleanup()
+    }
+  })
 })

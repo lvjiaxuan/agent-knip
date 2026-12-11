@@ -35,10 +35,53 @@ function searchDirs(ctx: Ctx): string[] {
   const delimiter = ctx.platform === 'win32'
     ? ';'
     : ':'
-  return rawPath
+  const dirs = rawPath
     .split(delimiter)
     .map(dir => dir.trim().replace(/^"(.*)"$/, '$1'))
     .filter(Boolean)
+  // PATH is not the whole story: installers write beside it, and a GUI or
+  // an old shell may hold a PATH from before the install. These are the
+  // well-known launcher folders, never a shelled-out lookup.
+  return [
+    ...new Set([
+      ...dirs,
+      ...userBinDirs(ctx),
+    ]),
+  ]
+}
+
+function userBinDirs(ctx: Ctx): string[] {
+  if (ctx.platform === 'win32') {
+    const appData = ctx.env.APPDATA?.trim()
+    const localAppData = ctx.env.LOCALAPPDATA?.trim()
+    return [
+      appData && join(appData, 'npm'),
+      localAppData && join(localAppData, 'pnpm'),
+      localAppData && join(localAppData, 'Volta', 'bin'),
+      join(ctx.home, '.local', 'bin'),
+      join(ctx.home, '.bun', 'bin'),
+      join(ctx.home, '.volta', 'bin'),
+      join(ctx.home, '.cargo', 'bin'),
+    ].filter((dir): dir is string => Boolean(dir))
+  }
+  return [
+    join(ctx.home, '.local', 'bin'),
+    join(ctx.home, 'bin'),
+    join(ctx.home, '.npm-global', 'bin'),
+    join(ctx.home, '.bun', 'bin'),
+    join(ctx.home, '.volta', 'bin'),
+    join(ctx.home, '.cargo', 'bin'),
+    ...(ctx.platform === 'darwin'
+      ? [
+          join(ctx.home, 'Library', 'pnpm'),
+          '/opt/homebrew/bin',
+        ]
+      : [
+          join(ctx.home, '.local', 'share', 'pnpm'),
+        ]),
+    '/usr/local/bin',
+    '/usr/bin',
+  ]
 }
 
 function candidateExtensions(ctx: Ctx): string[] {

@@ -2,7 +2,13 @@ export type DirKind = 'config' | 'history' | 'cache' | 'credentials'
 /** Evidence states, not a claim that an agent was uninstalled or is running. */
 export type State = 'installed' | 'configured' | 'unknown'
 export type ProbeFn = (bin: string) => Promise<boolean>
-export type PathBase = 'APPDATA' | 'LOCALAPPDATA' | 'XDG_CONFIG_HOME' | 'FLATPAK_XDG_CONFIG_HOME' | 'PROGRAMFILES' | 'PROGRAMFILES_X86' | 'APPLICATIONS'
+/**
+ * Known roots a registered path can start from. `USER_CONFIG` follows the
+ * platform's user configuration folder (APPDATA on Windows, Application
+ * Support on macOS, XDG_CONFIG_HOME elsewhere); `XDG_DATA_HOME` follows
+ * XDG's data folder with its ~/.local/share fallback.
+ */
+export type PathBase = 'APPDATA' | 'LOCALAPPDATA' | 'USER_CONFIG' | 'XDG_CONFIG_HOME' | 'XDG_DATA_HOME' | 'FLATPAK_XDG_CONFIG_HOME' | 'PROGRAMFILES' | 'PROGRAMFILES_X86' | 'APPLICATIONS'
 
 export interface Ctx {
   home: string
@@ -16,7 +22,7 @@ export interface PathSpec {
   path: string
   base?: PathBase
   /** Overrides the entire path, not the base; only populated in reports when set. */
-  env?: 'CLAUDE_CONFIG_DIR' | 'CODEX_HOME'
+  env?: string
   platforms?: NodeJS.Platform[]
   type: 'dir' | 'file'
   kind: DirKind
@@ -47,7 +53,7 @@ export interface PathReport {
   path: string
   base?: PathBase
   /** Overrides the entire path, not the base; only populated in reports when set. */
-  env?: 'CLAUDE_CONFIG_DIR' | 'CODEX_HOME'
+  env?: string
   /** Resolved by scan, never accepted as a user-selected cleanup target. */
   resolvedPath?: string
   type: 'dir' | 'file'
@@ -107,7 +113,7 @@ export interface Skip {
   path: string
   base?: PathBase
   /** Overrides the entire path, not the base; only populated in reports when set. */
-  env?: 'CLAUDE_CONFIG_DIR' | 'CODEX_HOME'
+  env?: string
   reason: string
 }
 

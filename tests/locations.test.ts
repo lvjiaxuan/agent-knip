@@ -97,4 +97,55 @@ describe('configuration directory overrides', () => {
     }
     finally { await cleanup() }
   })
+
+  it('resolves the platform user-config folder for USER_CONFIG', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'win32' })
+    try {
+      expect(resolveLocation(ctx, { path: 'Claude', base: 'USER_CONFIG' })).toEqual({
+        path: join(home, 'AppData', 'Roaming', 'Claude'),
+        root: join(home, 'AppData', 'Roaming'),
+      })
+      expect(resolveLocation({ ...ctx, platform: 'darwin' }, { path: 'Claude', base: 'USER_CONFIG' })).toEqual({
+        path: join(home, 'Library', 'Application Support', 'Claude'),
+        root: join(home, 'Library', 'Application Support'),
+      })
+      expect(resolveLocation({ ...ctx, platform: 'linux', env: {} }, { path: 'Claude', base: 'USER_CONFIG' })).toEqual({
+        path: join(home, '.config', 'Claude'),
+        root: join(home, '.config'),
+      })
+    }
+    finally { await cleanup() }
+  })
+
+  it('falls back to ~/.local/share for XDG_DATA_HOME and skips it on Windows', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'linux' })
+    try {
+      expect(resolveLocation({ ...ctx, env: {} }, { path: 'miniq', base: 'XDG_DATA_HOME' })).toEqual({
+        path: join(home, '.local', 'share', 'miniq'),
+        root: join(home, '.local', 'share'),
+      })
+      const data = join(home, 'data')
+      expect(resolveLocation({
+        ...ctx,
+        env: { XDG_DATA_HOME: data },
+      }, { path: 'miniq', base: 'XDG_DATA_HOME' })).toEqual({
+        path: join(data, 'miniq'),
+        root: data,
+      })
+      expect(resolveLocation({ ...ctx, platform: 'win32', env: {} }, { path: 'miniq', base: 'XDG_DATA_HOME' })).toBeUndefined()
+    }
+    finally { await cleanup() }
+  })
+
+  it('accepts any registered environment override, not only Claude and Codex', async () => {
+    const { ctx, home, cleanup } = await createTempHome()
+    try {
+      const target = join(home, 'custom-hermes')
+      expect(resolveLocation({
+        ...ctx,
+        env: { ...ctx.env, HERMES_HOME: target },
+      }, { path: '.hermes', env: 'HERMES_HOME' })).toEqual({ path: target, root: target })
+    }
+    finally { await cleanup() }
+  })
 })

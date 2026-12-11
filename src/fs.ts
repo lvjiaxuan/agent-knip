@@ -1,9 +1,11 @@
+import type { Dirent } from 'node:fs'
 import { statSync } from 'node:fs'
 import { lstat, readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export interface PathMetadata {
   exists: boolean
+  isDirectory: boolean
   symlink: boolean
   metadataComplete: boolean
   modifiedAt: number
@@ -16,6 +18,7 @@ export async function inspectPath(target: string): Promise<PathMetadata> {
     const stats = await lstat(target)
     return {
       exists: true,
+      isDirectory: stats.isDirectory(),
       symlink: stats.isSymbolicLink(),
       metadataComplete: !stats.isDirectory(),
       modifiedAt: stats.mtimeMs,
@@ -25,6 +28,7 @@ export async function inspectPath(target: string): Promise<PathMetadata> {
     const missing = errorCode(error) === 'ENOENT'
     return {
       exists: !missing,
+      isDirectory: false,
       symlink: false,
       metadataComplete: missing,
       modifiedAt: 0,
@@ -89,6 +93,46 @@ export async function pathExists(path: string): Promise<boolean> {
     }
     throw error
   }
+}
+
+/** Entries that only show an agent was ever known to a skill installer. */
+const NON_EVIDENCE_ENTRIES = new Set(['.DS_Store', 'skills'])
+/** Folders an agent writes as it runs, and leaves behind when uninstalled. */
+const LEFTOVER_DIRS = new Set([
+  'logs',
+  'log',
+  'debug',
+  'diagnostics',
+  'cache',
+])
+
+/**
+ * `true` when a directory holds nothing but shared skill installs,
+ * `.DS_Store`, or disposable run leftovers; `false` when anything else (or
+ * nothing at all) is there; `undefined` when it cannot be read, so callers
+ * can keep their previous evidence instead of guessing.
+ */
+export async function hasOnlyNonEvidenceEntries(target: string): Promise<boolean | undefined> {
+  let entries: Dirent[]
+  try {
+    entries = await readdir(target, { withFileTypes: true })
+  }
+  catch {
+    return undefined
+  }
+  if (entries.length === 0) {
+    return false
+  }
+  for (const entry of entries) {
+    if (NON_EVIDENCE_ENTRIES.has(entry.name)) {
+      continue
+    }
+    if (entry.isDirectory() && LEFTOVER_DIRS.has(entry.name.toLowerCase())) {
+      continue
+    }
+    return false
+  }
+  return true
 }
 
 export function isDirectorySync(path: string): boolean {

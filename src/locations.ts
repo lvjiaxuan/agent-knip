@@ -58,17 +58,50 @@ function locationRoot(ctx: Ctx, base: Location['base']): string | undefined {
   if (!base) {
     return ctx.home
   }
-  if (base === 'XDG_CONFIG_HOME') {
-    return ctx.env.XDG_CONFIG_HOME?.trim() || join(ctx.home, '.config')
+  switch (base) {
+    case 'USER_CONFIG':
+      return userConfigRoot(ctx)
+    case 'XDG_CONFIG_HOME':
+      return xdgConfigRoot(ctx)
+    case 'XDG_DATA_HOME':
+      return xdgDataRoot(ctx)
+    case 'FLATPAK_XDG_CONFIG_HOME':
+      return ctx.env.FLATPAK_XDG_CONFIG_HOME?.trim()
+    case 'APPLICATIONS':
+      return ctx.platform === 'darwin'
+        ? '/Applications'
+        : undefined
+    default:
+      return windowsRoot(ctx, base)
   }
-  if (base === 'FLATPAK_XDG_CONFIG_HOME') {
-    return ctx.env.FLATPAK_XDG_CONFIG_HOME?.trim()
+}
+
+function userConfigRoot(ctx: Ctx): string {
+  if (ctx.platform === 'win32') {
+    return ctx.env.APPDATA?.trim() || join(ctx.home, 'AppData', 'Roaming')
   }
-  if (base === 'APPLICATIONS') {
-    return ctx.platform === 'darwin'
-      ? '/Applications'
-      : undefined
+  if (ctx.platform === 'darwin') {
+    return join(ctx.home, 'Library', 'Application Support')
   }
+  return xdgConfigRoot(ctx)
+}
+
+function xdgConfigRoot(ctx: Ctx): string {
+  return ctx.env.XDG_CONFIG_HOME?.trim() || join(ctx.home, '.config')
+}
+
+function xdgDataRoot(ctx: Ctx): string | undefined {
+  const configured = ctx.env.XDG_DATA_HOME?.trim()
+  if (configured) {
+    return configured
+  }
+  // XDG has no data folder on Windows; agents there register an APPDATA path.
+  return ctx.platform === 'win32'
+    ? undefined
+    : join(ctx.home, '.local', 'share')
+}
+
+function windowsRoot(ctx: Ctx, base: Exclude<Location['base'], undefined>): string | undefined {
   const windowsBases = [
     'APPDATA',
     'LOCALAPPDATA',

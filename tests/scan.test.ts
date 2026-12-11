@@ -228,4 +228,119 @@ describe('scan', () => {
       await cleanup()
     }
   })
+
+  it('ignores a directory that only holds skill-installer output', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'win32' })
+    try {
+      await makeFile(join(home, '.qwen', 'skills', 'demo', 'SKILL.md'))
+
+      const [report] = await scan(ctx, { agent: 'qwen-code' })
+
+      expect(report.paths).toEqual([])
+      expect(report.state).toBe('configured')
+      expect(report.checks).toContainEqual({
+        source: 'location',
+        status: 'not-found',
+        detail: expect.stringContaining('skills'),
+      })
+    }
+    finally {
+      await cleanup()
+    }
+  })
+
+  it('ignores a directory that only holds disposable run leftovers', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'win32' })
+    try {
+      await makeFile(join(home, '.qwen', 'logs', 'session.log'))
+      await makeFile(join(home, '.qwen', 'cache', 'blob'))
+      await makeFile(join(home, '.qwen', '.DS_Store'))
+
+      const [report] = await scan(ctx, { agent: 'qwen-code' })
+
+      expect(report.paths).toEqual([])
+      expect(report.state).toBe('configured')
+    }
+    finally {
+      await cleanup()
+    }
+  })
+
+  it('keeps a directory that holds real configuration beside a skills folder', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'win32' })
+    try {
+      await makeFile(join(home, '.qwen', 'skills', 'demo', 'SKILL.md'))
+      await makeFile(join(home, '.qwen', 'settings.json'), '{}')
+
+      const [report] = await scan(ctx, { agent: 'qwen-code' })
+
+      expect(report.paths.map(path => path.path)).toEqual(['.qwen'])
+    }
+    finally {
+      await cleanup()
+    }
+  })
+
+  it('still reports an empty registered directory', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'win32' })
+    try {
+      await mkdir(join(home, '.qwen'))
+
+      const [report] = await scan(ctx, { agent: 'qwen-code' })
+
+      expect(report.paths.map(path => path.path)).toEqual(['.qwen'])
+    }
+    finally {
+      await cleanup()
+    }
+  })
+
+  it('does not treat a same-named file or directory as agent data', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'win32' })
+    try {
+      await makeFile(join(home, '.qwen'), 'another tool')
+      await mkdir(join(home, '.claude.json'))
+
+      const [qwen] = await scan(ctx, { agent: 'qwen-code' })
+      const [claude] = await scan(ctx, { agent: 'claude' })
+
+      expect(qwen.paths).toEqual([])
+      expect(claude.paths).toEqual([])
+      expect(qwen.checks).toContainEqual({
+        source: 'location',
+        status: 'not-found',
+        detail: expect.stringContaining('同名文件'),
+      })
+      expect(claude.checks).toContainEqual({
+        source: 'location',
+        status: 'not-found',
+        detail: expect.stringContaining('同名目录'),
+      })
+    }
+    finally {
+      await cleanup()
+    }
+  })
+
+  it('resolves USER_CONFIG locations to the platform user config folder', async () => {
+    const { ctx, home, cleanup } = await createTempHome({ platform: 'win32' })
+    try {
+      const appData = join(home, 'AppData', 'Roaming')
+      await makeFile(join(appData, 'Claude', 'claude_desktop_config.json'), '{}')
+
+      const [report] = await scan({
+        ...ctx,
+        env: { ...ctx.env, APPDATA: appData },
+      }, { agent: 'claude-desktop' })
+
+      expect(report.paths[0]).toMatchObject({
+        base: 'USER_CONFIG',
+        path: 'Claude',
+        resolvedPath: join(appData, 'Claude'),
+      })
+    }
+    finally {
+      await cleanup()
+    }
+  })
 })
